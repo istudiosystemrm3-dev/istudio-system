@@ -4,94 +4,105 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>พิมพ์บาร์โค้ดสินค้า (Manual) - iServe</title>
-    
+
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.0/dist/JsBarcode.all.min.js"></script>
-    
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
     <link rel="stylesheet" href="style.css">
-    
+
     <style>
-        .container { max-width: 1300px; display: grid; grid-template-columns: 1fr 2.5fr; gap: 20px; }
+        .container { max-width: 1300px; display: grid; grid-template-columns: 1fr 2.5fr; gap: 20px; align-items: start; }
         @media (max-width: 768px) { .container { grid-template-columns: 1fr; } }
-        
+
         input[type="range"] { width: 100%; box-sizing: border-box; outline: none; }
         .btn-print { background-color: #0071e3; color: white; border: none; padding: 12px 15px; border-radius: 6px; cursor: pointer; font-size: 15px; font-weight: bold; width: 100%; transition: 0.2s; margin-top: 10px; }
         .btn-print:hover { background-color: #005bb5; }
-        
+
+        .btn-broadcast { background-color: #8e24aa; color: white; border: none; padding: 10px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: bold; width: 100%; transition: 0.2s; margin-top: 10px; }
+        .btn-broadcast:hover { background-color: #6a1b9a; }
+
         .search-box { margin-bottom: 15px; }
         .search-box input { width: 100%; border-color: #0071e3; background-color: #f5f5f7; padding: 12px; font-size: 15px; border: 1px solid #d2d2d7; border-radius: 6px; box-sizing: border-box; outline: none; }
         .filter-section { background: #f5f5f7; padding: 15px; border-radius: 8px; margin-bottom: 15px; }
-        .checkbox-group { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; max-height: 1200px; overflow-y: auto; padding: 5px; }
+        .checkbox-group { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; max-height: 260px; overflow-y: auto; padding: 5px; }
         .checkbox-label { display: flex; align-items: center; gap: 6px; background: white; padding: 6px 12px; border-radius: 6px; border: 1px solid #d2d2d7; font-size: 13px; cursor: pointer; user-select: none; }
         .checkbox-label input { margin: 0; width: 16px; height: 16px; }
         .checkbox-label:hover { border-color: #0071e3; background-color: #f0f7ff; }
         .shortcut-btns { margin-bottom: 8px; }
         .btn-link { background: none; border: none; color: #0071e3; cursor: pointer; font-size: 12px; padding: 0; margin-right: 15px; font-weight: 500; text-decoration: underline; }
-        
+
         .btn-delete { background-color: #ff3b30; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-size: 12px; }
-        
+        .btn-delete:hover { background-color: #d32f2f; }
+
         .status-badge { display: inline-block; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; background-color: #ff9500; color: white; }
         .status-connected { background-color: #34c759; }
+        .status-error { background-color: #ff3b30; }
 
         .filter-highlight { display: flex; align-items: center; gap: 8px; background: #e8f2fc; padding: 8px 12px; border-radius: 8px; border: 1px solid #c8e1fa; font-size: 13px; font-weight: bold; color: #0071e3; cursor: pointer; transition: 0.2s; }
         .filter-highlight:hover { background: #d0e7ff; }
         .filter-highlight input { width: 18px; height: 18px; cursor: pointer; }
 
+        #toast { visibility: hidden; min-width: 240px; background-color: #34c759; color: #fff; text-align: center; border-radius: 8px; padding: 12px 16px; position: fixed; z-index: 1000; right: 24px; bottom: 24px; font-size: 14px; font-weight: bold; box-shadow: 0 4px 12px rgba(0,0,0,0.2); transition: 0.25s; }
+        #toast.show { visibility: visible; bottom: 36px; }
+
         #printArea { display: none; }
 
-        /* 🌟 CSS สำหรับจัดหน้ากระดาษ (บีบอัดขนาดให้จุเยอะขึ้น) */
-        @media print { 
+        @media print {
             body { background: white; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-            .navbar, .container { display: none !important; } 
-            
+            .navbar, .container, #toast { display: none !important; }
+
             #printArea { display: block; visibility: visible; position: absolute; left: 0; top: 0; width: 100%; padding: 5mm; box-sizing: border-box; }
-            
-            /* --- สไตล์แบบตาราง (บีบ padding และ font) --- */
+
             .print-table { width: 100%; border-collapse: collapse; color: #000; }
             .print-table td { border: 1px solid #000; padding: 3px 5px; vertical-align: middle; }
             .col-1-barcode { text-align: center; width: 25%; padding: 1px 0 !important; }
             .col-2-code { text-align: center; width: 15%; font-size: 12px; }
             .col-3-desc { text-align: left; width: 45%; font-size: 12px; }
             .col-4-price { text-align: right; width: 15%; font-size: 12px; }
-            .col-1-barcode svg { max-width: 100%; height: auto; display: block; margin: 0 auto; shape-rendering: crispEdges; } 
-            
-            /* แถบสีหัวข้อสำหรับคั่นแต่ละหมวดหมู่ย่อย */
+            .col-1-barcode svg { max-width: 100%; height: auto; display: block; margin: 0 auto; shape-rendering: crispEdges; }
+
             .print-group-header { background-color: #e8f2fc !important; font-weight: bold !important; font-size: 13px !important; padding: 4px 8px !important; color: #003399 !important; text-align: left !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
-            /* --- สไตล์แบบการ์ด --- */
             .print-grid { display: grid; gap: 4mm; }
             .cols-1 { grid-template-columns: 1fr; }
             .cols-2 { grid-template-columns: repeat(2, 1fr); }
             .cols-3 { grid-template-columns: repeat(3, 1fr); }
             .cols-4 { grid-template-columns: repeat(4, 1fr); }
-            
+
             .print-card { border: 1px solid #000; padding: 3mm; border-radius: 4px; text-align: center; page-break-inside: avoid; display: flex; flex-direction: column; justify-content: center; align-items: center; }
-            .print-card svg { max-width: 100%; height: auto; display: block; margin: 0 auto; shape-rendering: crispEdges; } 
+            .print-card svg { max-width: 100%; height: auto; display: block; margin: 0 auto; shape-rendering: crispEdges; }
             .print-desc { font-size: 11px; margin-top: 3px; line-height: 1.2; word-wrap: break-word; color: #000; }
             .print-price { font-size: 13px; font-weight: bold; margin-top: 3px; color: #000; }
-            
-            @page { margin: 10mm; } 
+
+            @page { margin: 10mm; }
         }
     </style>
 </head>
 <body>
     <div id="navbar-container"></div>
     <script src="navbar.js"></script>
+    <div id="toast">✅ สำเร็จ!</div>
+
     <div class="container no-print">
-        
         <div>
             <div class="card">
                 <h2>☁️ สถานะฐานข้อมูลบาร์โค้ด</h2>
                 <div style="margin-bottom: 15px;">
                     สถานะระบบ: <span id="syncStatus" class="status-badge">กำลังเตรียมข้อมูล...</span>
                 </div>
-                
-                <div style="display: flex; justify-content: space-between; align-items: center; background: #f5f5f7; padding: 12px 15px; border-radius: 8px; border: 1px solid #d2d2d7;">
+
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #f5f5f7; padding: 12px 15px; border-radius: 8px; border: 1px solid #d2d2d7;">
                     <div style="font-size: 13px; color: #515154;">
                         <strong>🕒 ข้อมูลอัปเดตเมื่อ:</strong> <span id="lastUpdateText" style="color: #0071e3; font-weight: bold;">-</span><br>
-                        <span style="font-size: 11px; color: #86868b;">(ดึงใหม่อัตโนมัติทุก 30 วัน หรือกดรีเฟรชเองเมื่อมีอัปเดต)</span>
+                        <span style="font-size: 11px; color: #86868b;">(ซิงค์อัตโนมัติเมื่อ Admin ประกาศ หรือทุก 30 วัน)</span>
                     </div>
-                    <button onclick="forceRefresh()" style="background: #1d1d1f; color: white; border: none; padding: 8px 12px; border-radius: 6px; font-size: 12px; font-weight: bold; cursor: pointer; transition: 0.2s;">🔄 รีเฟรช</button>
+                    <button onclick="forceRefresh()" style="background: #1d1d1f; color: white; border: none; padding: 8px 12px; border-radius: 6px; font-size: 12px; font-weight: bold; cursor: pointer; white-space: nowrap;">🔄 รีเฟรช</button>
                 </div>
+
+                <button class="btn-broadcast" onclick="broadcastBarcodeUpdate()">
+                    📢 แจ้งทุกเครื่องโหลดบาร์โค้ดชุดใหม่ทันที (Admin)
+                </button>
             </div>
 
             <div class="card">
@@ -110,7 +121,7 @@
                         <input type="range" id="fontSize" min="8" max="20" value="11" oninput="updateSettings()">
                     </div>
                 </div>
-                
+
                 <div class="form-group">
                     <label>รูปแบบการจัดเรียงกระดาษ:</label>
                     <select id="printColumns" onchange="updateSettings()" style="width: 100%; padding: 8px; border: 1px solid #d2d2d7; border-radius: 6px; font-size: 14px; outline: none; background-color: #fff9e6;">
@@ -127,7 +138,7 @@
 
         <div class="card">
             <h2>📋 รายการบาร์โค้ดและระบบกรองพิมพ์ (<span id="totalItems">0</span>)</h2>
-            
+
             <div class="search-box">
                 <input type="text" id="searchInput" placeholder="🔍 พิมพ์เพื่อค้นหาพาร์ท: รหัส, รายละเอียด, รุ่น..." onkeyup="renderTable()" autofocus>
             </div>
@@ -156,12 +167,12 @@
                                 พิมพ์?<br>
                                 <input type="checkbox" id="masterCheckbox" checked onclick="toggleAllPrintRows(this.checked)" style="width:16px; height:16px; cursor:pointer;">
                             </th>
-                            <th width="12%">Code</th>
-                            <th width="32%">Description</th>
+                            <th width="14%">Code</th>
+                            <th width="30%">Description</th>
                             <th width="12%">Model</th>
-                            <th width="12%">Categories</th>
-                            <th width="12%" style="text-align: right;">Price</th>
-                            <th width="6%" style="text-align: center;">ลบ</th>
+                            <th width="14%">Categories</th>
+                            <th width="14%" style="text-align: right;">Price</th>
+                            <th width="8%" style="text-align: center;">ลบ</th>
                         </tr>
                     </thead>
                     <tbody id="tableBody">
@@ -171,30 +182,142 @@
             </div>
         </div>
     </div>
-    
+
     <div id="printArea"></div>
 
     <script>
-        // 🌟 ตั้งค่าให้จำข้อมูลยาว 30 วัน
+        // ตั้งค่า Firebase เพื่อรองรับการประกาศอัปเดต Real-time ข้ามเครื่อง
+        const firebaseConfig = {
+            apiKey: "AIzaSyANa2y5uR8iBBmjxFprTG7BUooHjQfSTn0",
+            authDomain: "iserve-stock.firebaseapp.com",
+            projectId: "iserve-stock",
+            storageBucket: "iserve-stock.firebasestorage.app",
+            messagingSenderId: "191058506009",
+            appId: "1:191058506009:web:06d3a6ed639be8e8359588",
+            measurementId: "G-JPLR9P28NM"
+        };
+
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+        }
+        const db = firebase.firestore();
+
         const CACHE_KEY_BARCODE = 'iserve_barcode_data';
         const CACHE_TIME_KEY_BARCODE = 'iserve_barcode_time';
-        const CACHE_DURATION_BARCODE = 30 * 24 * 60 * 60 * 1000; 
+        const CACHE_VERSION_KEY_BARCODE = 'iserve_barcode_data_version';
+        const CACHE_DURATION_BARCODE = 30 * 24 * 60 * 60 * 1000;
 
         let barcodeData = [];
+        let currentDisplayedData = [];
+        let isAdminUnlocked = false;
 
-        window.onload = function() { loadData(false); };
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function parsePriceValue(raw) {
+            const cleaned = String(raw ?? '').replace(/,/g, '').trim();
+            if (!cleaned) return null;
+            const num = parseFloat(cleaned);
+            return Number.isFinite(num) ? num : null;
+        }
+
+        function showToast(message, isError = false) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.style.backgroundColor = isError ? '#ff3b30' : '#34c759';
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        function setSyncStatus(text, type) {
+            const statusEl = document.getElementById('syncStatus');
+            statusEl.style.backgroundColor = '';
+            statusEl.textContent = text;
+            statusEl.className = 'status-badge';
+            if (type === 'connected') statusEl.classList.add('status-connected');
+            else if (type === 'error') statusEl.classList.add('status-error');
+        }
+
+        function getWebAppUrl() {
+            if (typeof window.WEB_APP_URL !== 'undefined') return window.WEB_APP_URL;
+            if (typeof WEB_APP_URL !== 'undefined') return WEB_APP_URL;
+            return '';
+        }
+
+        function initBroadcastListener() {
+            isAdminUnlocked = localStorage.getItem('iserve_consign_branch') === 'Admin';
+
+            db.collection('Settings').doc('BarcodeList').onSnapshot((doc) => {
+                if (!doc.exists) return;
+                const remoteVersion = parseInt(doc.data().dataVersion || '0', 10);
+                const localVersion = parseInt(localStorage.getItem(CACHE_VERSION_KEY_BARCODE) || '0', 10);
+
+                if (remoteVersion && remoteVersion > localVersion) {
+                    localStorage.setItem(CACHE_VERSION_KEY_BARCODE, String(remoteVersion));
+                    loadData(true);
+                }
+            }, (err) => {
+                console.error('Firestore BarcodeList listener error:', err);
+            });
+        }
+
+        async function broadcastBarcodeUpdate() {
+            if (!isAdminUnlocked) {
+                const pin = prompt('🔐 กรุณากรอกรหัส PIN ของ Admin เพื่อประกาศอัปเดตบาร์โค้ด:');
+                if (!pin) return;
+
+                try {
+                    const snap = await db.collection('Users')
+                        .where('pin', '==', pin.trim())
+                        .where('branch', '==', 'Admin')
+                        .get();
+
+                    if (snap.empty) {
+                        alert('❌ รหัส PIN ไม่ถูกต้อง หรือไม่มีสิทธิ์ Admin');
+                        return;
+                    }
+                    isAdminUnlocked = true;
+                } catch (err) {
+                    alert('❌ ตรวจสอบสิทธิ์ไม่สำเร็จ: ' + err.message);
+                    return;
+                }
+            }
+
+            if (!confirm('📢 ต้องการแจ้งทุกสาขาให้โหลดข้อมูลบาร์โค้ดชุดใหม่จาก Google Sheets ทันทีใช่หรือไม่?')) return;
+
+            try {
+                const newVersion = Date.now();
+                await db.collection('Settings').doc('BarcodeList').set({
+                    dataVersion: newVersion,
+                    updatedAt: newVersion,
+                    updatedBy: localStorage.getItem('iserve_consign_branch') || 'Admin'
+                }, { merge: true });
+                showToast('✅ ส่งสัญญาณอัปเดตบาร์โค้ดไปทุกเครื่องแล้ว!');
+            } catch (err) {
+                alert('❌ เกิดข้อผิดพลาด: ' + err.message);
+            }
+        }
 
         function processData(data) {
-            barcodeData = data.map(item => ({ ...item, _printSelected: true }));
-            
-            let statusEl = document.getElementById('syncStatus');
-            statusEl.innerText = "พร้อมใช้งาน (มีข้อมูลแล้ว)";
-            statusEl.className = "status-badge status-connected";
-            
-            let cacheTime = localStorage.getItem(CACHE_TIME_KEY_BARCODE);
+            const list = Array.isArray(data) ? data : [];
+            barcodeData = list.map((item, idx) => ({
+                ...item,
+                _uid: idx,
+                _printSelected: true
+            }));
+
+            setSyncStatus('พร้อมใช้งาน (มีข้อมูลแล้ว)', 'connected');
+
+            const cacheTime = localStorage.getItem(CACHE_TIME_KEY_BARCODE);
             if (cacheTime) {
-                let d = new Date(parseInt(cacheTime));
-                document.getElementById('lastUpdateText').innerText = d.toLocaleString('th-TH');
+                const d = new Date(parseInt(cacheTime, 10));
+                document.getElementById('lastUpdateText').textContent = d.toLocaleString('th-TH');
             }
 
             updateCategorySelection();
@@ -203,37 +326,40 @@
 
         function loadData(forceUpdate = false) {
             if (!forceUpdate) {
-                let cachedData = localStorage.getItem(CACHE_KEY_BARCODE);
-                let cacheTime = localStorage.getItem(CACHE_TIME_KEY_BARCODE);
-                let now = new Date().getTime();
+                const cachedData = localStorage.getItem(CACHE_KEY_BARCODE);
+                const cacheTime = parseInt(localStorage.getItem(CACHE_TIME_KEY_BARCODE) || '0', 10);
 
-                if (cachedData && cacheTime && (now - cacheTime < CACHE_DURATION_BARCODE)) {
+                if (cachedData && cacheTime && (Date.now() - cacheTime < CACHE_DURATION_BARCODE)) {
                     try {
-                        let parsedData = JSON.parse(cachedData);
-                        processData(parsedData);
-                        return; 
+                        processData(JSON.parse(cachedData));
+                        return;
                     } catch (e) {
-                        console.log("Cache มีปัญหา ดึงข้อมูลใหม่...");
+                        console.warn('Cache corrupted, reloading...');
                     }
                 }
             }
 
-            let statusEl = document.getElementById('syncStatus');
-            statusEl.innerText = "กำลังดาวน์โหลดบาร์โค้ดใหม่...";
-            statusEl.className = "status-badge";
-            statusEl.style.backgroundColor = "#ff9500";
-            
-            let url = typeof window.WEB_APP_URL !== 'undefined' ? window.WEB_APP_URL : WEB_APP_URL;
+            setSyncStatus('กำลังดาวน์โหลดบาร์โค้ดใหม่...', 'loading');
+            const url = getWebAppUrl();
+            if (!url) {
+                setSyncStatus('ไม่พบลิงก์ฐานข้อมูล', 'error');
+                return;
+            }
 
-            fetch(url + "?action=getBarcodes", { redirect: 'follow' })
-                .then(res => res.json())
+            fetch(url + '?action=getBarcodes', { redirect: 'follow' })
+                .then(res => {
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    return res.json();
+                })
                 .then(data => {
                     localStorage.setItem(CACHE_KEY_BARCODE, JSON.stringify(data));
-                    localStorage.setItem(CACHE_TIME_KEY_BARCODE, new Date().getTime().toString());
+                    localStorage.setItem(CACHE_TIME_KEY_BARCODE, String(Date.now()));
                     processData(data);
-                }).catch(err => {
-                    statusEl.innerText = "เชื่อมต่อล้มเหลว (ลองกดรีเฟรชใหม่)";
-                    statusEl.style.backgroundColor = "#ff3b30";
+                    if (forceUpdate) showToast('✅ โหลดข้อมูลบาร์โค้ดชุดใหม่แล้ว!');
+                })
+                .catch(err => {
+                    console.error('Fetch barcodes error:', err);
+                    setSyncStatus('เชื่อมต่อล้มเหลว (ลองกดรีเฟรชใหม่)', 'error');
                 });
         }
 
@@ -243,241 +369,228 @@
             loadData(true);
         }
 
-        // 🌟 ฟังก์ชันแปลงชื่อหมวดหมู่ให้เข้าใจง่ายขึ้นสำหรับแสดงผล
         function formatCategoryLabel(cat) {
-            let trimmedCat = String(cat).trim();
-            if (trimmedCat === "Applecare Plus") return "Applecare สำหรับ Service";
-            if (trimmedCat === "Applecare+") return "Applecare สำหรับขาย";
-            return trimmedCat;
+            const trimmedCat = String(cat || '').trim();
+            if (trimmedCat === 'Applecare Plus') return 'Applecare สำหรับ Service';
+            if (trimmedCat === 'Applecare+') return 'Applecare สำหรับขาย';
+            return trimmedCat || 'ทั่วไป';
         }
 
         function updateCategorySelection() {
-            let cats = [...new Set(barcodeData.map(i => String(i.category || "ทั่วไป").trim()))].sort();
-            let container = document.getElementById('categoryCheckboxes');
-            
-            let currentChecked = Array.from(document.querySelectorAll('.cat-checkbox:checked')).map(cb => cb.value);
-            let isFirstLoad = container.innerHTML.trim() === "";
+            const cats = [...new Set(barcodeData.map(i => String(i.category || 'ทั่วไป').trim()))].sort();
+            const container = document.getElementById('categoryCheckboxes');
+
+            const currentChecked = Array.from(document.querySelectorAll('.cat-checkbox:checked')).map(cb => cb.value);
+            const isFirstLoad = container.innerHTML.trim() === '';
 
             container.innerHTML = cats.map((cat) => {
-                let isChecked = isFirstLoad ? "checked" : (currentChecked.includes(cat) ? "checked" : "");
-                let displayLabel = formatCategoryLabel(cat); // นำชื่อที่แปลงแล้วไปแสดง
+                const isChecked = isFirstLoad || currentChecked.includes(cat) ? 'checked' : '';
+                const displayLabel = formatCategoryLabel(cat);
                 return `
                 <label class="checkbox-label">
-                    <input type="checkbox" class="cat-checkbox" value="${cat}" ${isChecked} onchange="renderTable()">
-                    ${displayLabel}
+                    <input type="checkbox" class="cat-checkbox" value="${escapeHtml(cat)}" ${isChecked} onchange="renderTable()">
+                    ${escapeHtml(displayLabel)}
                 </label>
                 `;
             }).join('');
         }
 
         function toggleAllCheckboxes(status) {
-            let checkboxes = document.querySelectorAll('.cat-checkbox');
-            checkboxes.forEach(cb => cb.checked = status);
+            document.querySelectorAll('.cat-checkbox').forEach(cb => { cb.checked = status; });
             renderTable();
         }
 
-        // 🌟 1. ฟังก์ชันตรวจจับว่าเป็นอุปกรณ์อะไร
         function getDevicePriority(item) {
-            let str = (String(item.category || "") + " " + String(item.desc || "") + " " + String(item.model || "")).toLowerCase();
-            if (str.includes("iphone")) return 1;
-            if (str.includes("ipad")) return 2;
-            if (str.includes("apple watch") || str.includes("watch")) return 3;
-            if (str.includes("mac") || str.includes("macbook") || str.includes("imac")) return 4;
+            const str = `${item.category || ''} ${item.desc || ''} ${item.model || ''}`.toLowerCase();
+            if (str.includes('iphone')) return 1;
+            if (str.includes('ipad')) return 2;
+            if (str.includes('apple watch') || str.includes('watch')) return 3;
+            if (str.includes('mac') || str.includes('macbook') || str.includes('imac')) return 4;
             return 5;
         }
 
-        // 🌟 2. ฟังก์ชันแปลง Priority เป็นชื่ออุปกรณ์
         function getDeviceName(priority) {
-            if(priority === 1) return "iPhone";
-            if(priority === 2) return "iPad";
-            if(priority === 3) return "Apple Watch";
-            if(priority === 4) return "Mac";
-            return "อื่นๆ";
+            if (priority === 1) return 'iPhone';
+            if (priority === 2) return 'iPad';
+            if (priority === 3) return 'Apple Watch';
+            if (priority === 4) return 'Mac';
+            return 'อื่นๆ';
         }
 
-        // 🌟 3. ฟังก์ชันแบ่งหมวดหมู่ย่อยสำหรับ AppleCare (เอาไปแสดงในใบปริ้น)
         function getPrintCategory(item) {
-            let cat = String(item.category || "ทั่วไป").trim();
-            let displayCat = formatCategoryLabel(cat); // ใช้ชื่อที่แปลงแล้ว
-            
-            if (cat.toLowerCase().includes("applecare") || cat.toLowerCase().includes("apple care")) {
-                let priority = getDevicePriority(item);
-                let deviceName = getDeviceName(priority);
-                if(deviceName !== "อื่นๆ") {
-                    return displayCat + " (" + deviceName + ")";
+            const cat = String(item.category || 'ทั่วไป').trim();
+            const displayCat = formatCategoryLabel(cat);
+
+            if (cat.toLowerCase().includes('applecare') || cat.toLowerCase().includes('apple care')) {
+                const deviceName = getDeviceName(getDevicePriority(item));
+                if (deviceName !== 'อื่นๆ') {
+                    return `${displayCat} (${deviceName})`;
                 }
             }
             return displayCat;
         }
 
         function renderTable() {
-            let keyword = document.getElementById('searchInput').value.toLowerCase().trim();
-            let keywordsArray = keyword.split(" ").filter(k => k.trim() !== "");
-            
-            let checkedCats = [];
-            document.querySelectorAll('.cat-checkbox:checked').forEach(cb => checkedCats.push(cb.value));
-            let showOnlySelected = document.getElementById('showOnlySelected').checked;
+            const keywordsArray = document.getElementById('searchInput').value
+                .toLowerCase().trim().split(/\s+/).filter(Boolean);
 
-            let displayData = barcodeData;
+            const checkedCats = Array.from(document.querySelectorAll('.cat-checkbox:checked')).map(cb => cb.value);
+            const showOnlySelected = document.getElementById('showOnlySelected').checked;
 
-            if (keywordsArray.length > 0) {
-                displayData = displayData.filter(item => {
-                    let combinedText = (String(item.code || "") + " " + String(item.desc || "") + " " + String(item.model || "") + " " + String(item.category || "")).toLowerCase();
+            let displayData = barcodeData.filter(item => {
+                const catVal = String(item.category || 'ทั่วไป').trim();
+                if (!checkedCats.includes(catVal)) return false;
+                if (showOnlySelected && !item._printSelected) return false;
+
+                if (keywordsArray.length > 0) {
+                    const combinedText = `${item.code || ''} ${item.desc || ''} ${item.model || ''} ${catVal}`.toLowerCase();
                     return keywordsArray.every(k => combinedText.includes(k));
-                });
-            }
-
-            displayData = displayData.filter(item => checkedCats.includes(String(item.category || "ทั่วไป").trim()));
-
-            if (showOnlySelected) {
-                displayData = displayData.filter(item => item._printSelected);
-            }
-
-            // 🌟 4. อัปเดตระบบ Sort ให้จัดกลุ่มตาม Category และแยก iPhone/iPad ชัดเจน
-            displayData.sort((a, b) => {
-                let mainCatA = String(a.category || "ทั่วไป").trim();
-                let mainCatB = String(b.category || "ทั่วไป").trim();
-                if (mainCatA !== mainCatB) return mainCatA.localeCompare(mainCatB, 'th'); 
-                
-                let priorityA = getDevicePriority(a);
-                let priorityB = getDevicePriority(b);
-                if (priorityA !== priorityB) return priorityA - priorityB; 
-                
-                let descA = String(a.desc || "");
-                let descB = String(b.desc || "");
-                return descA.localeCompare(descB, 'th'); 
+                }
+                return true;
             });
-            
-            document.getElementById('totalItems').innerText = displayData.length.toLocaleString();
-            
-            let allSelected = displayData.length > 0 && displayData.every(item => item._printSelected);
+
+            displayData.sort((a, b) => {
+                const mainCatA = String(a.category || 'ทั่วไป').trim();
+                const mainCatB = String(b.category || 'ทั่วไป').trim();
+                if (mainCatA !== mainCatB) return mainCatA.localeCompare(mainCatB, 'th');
+
+                const priorityA = getDevicePriority(a);
+                const priorityB = getDevicePriority(b);
+                if (priorityA !== priorityB) return priorityA - priorityB;
+
+                return String(a.desc || '').localeCompare(String(b.desc || ''), 'th');
+            });
+
+            currentDisplayedData = displayData;
+            document.getElementById('totalItems').textContent = displayData.length.toLocaleString();
+
+            const allSelected = displayData.length > 0 && displayData.every(item => item._printSelected);
             document.getElementById('masterCheckbox').checked = allSelected;
-            
-            let tbody = document.getElementById('tableBody');
-            tbody.innerHTML = "";
-            if(displayData.length === 0) {
+
+            const tbody = document.getElementById('tableBody');
+            if (displayData.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 30px; color:#86868b;">ไม่พบข้อมูลรายการที่ตรงกับเงื่อนไข</td></tr>`;
             } else {
-                displayData.forEach((item, index) => {
-                    let isChecked = item._printSelected ? "checked" : "";
-                    let displayCat = formatCategoryLabel(item.category || "-"); // แสดงชื่อใหม่ในตาราง
-                    let tr = document.createElement('tr');
+                const frag = document.createDocumentFragment();
+                displayData.forEach((item) => {
+                    const isChecked = item._printSelected ? 'checked' : '';
+                    const displayCat = formatCategoryLabel(item.category || '-');
+                    const priceNum = parsePriceValue(item.price);
+                    const tr = document.createElement('tr');
                     tr.innerHTML = `
                         <td style="text-align: center;">
-                            <input type="checkbox" class="print-row-cb" data-code="${item.code}" ${isChecked} onchange="togglePrintRow('${item.code}', ${index}, this.checked)" style="width:16px; height:16px; cursor:pointer;">
+                            <input type="checkbox" class="print-row-cb" data-uid="${item._uid}" ${isChecked} onchange="togglePrintRow(${item._uid}, this.checked)" style="width:16px; height:16px; cursor:pointer;">
                         </td>
-                        <td style="font-weight:bold; color:#515154;">${item.code || "-"}</td>
-                        <td style="color:#1d1d1f; font-weight:500;">${item.desc || "-"}</td>
-                        <td><span class="badge" style="background:#f4e6fa; color:#8a2be2;">${item.model || "-"}</span></td>
-                        <td><span class="badge">${displayCat}</span></td>
-                        <td style="text-align: right; color:#ff3b30; font-weight:bold;">${item.price ? parseFloat(item.price).toLocaleString() : '-'}</td>
-                        <td style="text-align: center;"><button class="btn-delete" onclick="deleteData('${item.code}')">✕</button></td>
+                        <td style="font-weight:bold; color:#515154;">${escapeHtml(item.code || '-')}</td>
+                        <td style="color:#1d1d1f; font-weight:500;">${escapeHtml(item.desc || '-')}</td>
+                        <td><span class="badge" style="background:#f4e6fa; color:#8a2be2;">${escapeHtml(item.model || '-')}</span></td>
+                        <td><span class="badge">${escapeHtml(displayCat)}</span></td>
+                        <td style="text-align: right; color:#ff3b30; font-weight:bold;">${priceNum !== null ? priceNum.toLocaleString() : '-'}</td>
+                        <td style="text-align: center;"><button class="btn-delete" onclick="deleteData(${item._uid})">✕</button></td>
                     `;
-                    tbody.appendChild(tr);
+                    frag.appendChild(tr);
                 });
+                tbody.innerHTML = '';
+                tbody.appendChild(frag);
             }
 
-            // 🌟 โครงสร้างสำหรับพิมพ์กระดาษ
-            let printArea = document.getElementById('printArea');
-            printArea.innerHTML = "";
-            
-            if(displayData.length > 0) {
-                let columnsStyle = document.getElementById('printColumns').value;
-                let fontSize = document.getElementById('fontSize').value;
-                let barHeight = document.getElementById('barHeight').value;
-                let barWidth = document.getElementById('barWidth').value;
-
-                if (columnsStyle === "table") {
-                    // --- วาดแบบตาราง ---
-                    let printTable = document.createElement('table');
-                    printTable.className = "print-table";
-                    let printTbody = document.createElement('tbody');
-                    
-                    let currentCategory = null;
-
-                    displayData.forEach((item, index) => {
-                        if(!item._printSelected) return;
-                        
-                        let itemCategory = getPrintCategory(item);
-                        
-                        if (itemCategory !== currentCategory) {
-                            let trGroup = document.createElement('tr');
-                            trGroup.innerHTML = `<td colspan="4" class="print-group-header">📂 หมวดหมู่: ${itemCategory}</td>`;
-                            printTbody.appendChild(trGroup);
-                            currentCategory = itemCategory;
-                        }
-
-                        let printDesc = item.desc || "";
-                        if(item.model) printDesc += ` (${item.model})`;
-                        let priceText = item.price ? parseFloat(item.price).toLocaleString() : "";
-
-                        let tr = document.createElement('tr');
-                        tr.innerHTML = `
-                            <td class="col-1-barcode"><svg id="bc-${index}"></svg></td>
-                            <td class="col-2-code">${item.code || ""}</td>
-                            <td class="col-3-desc">${printDesc}</td>
-                            <td class="col-4-price">${priceText}</td>
-                        `;
-                        printTbody.appendChild(tr);
-                    });
-                    
-                    printTable.appendChild(printTbody);
-                    printArea.appendChild(printTable);
-
-                } else {
-                    // --- วาดแบบการ์ด ---
-                    let printGrid = document.createElement('div');
-                    printGrid.className = "print-grid cols-" + columnsStyle;
-                    
-                    displayData.forEach((item, index) => {
-                        if(!item._printSelected) return;
-
-                        let printDesc = item.desc || "";
-                        if(item.model) printDesc += ` (${item.model})`;
-                        let priceText = item.price ? parseFloat(item.price).toLocaleString() + " ฿" : "";
-
-                        let card = document.createElement('div');
-                        card.className = "print-card";
-                        card.innerHTML = `
-                            <svg id="bc-${index}"></svg>
-                            <div class="print-desc">${printDesc}</div>
-                            <div class="print-price">${priceText}</div>
-                        `;
-                        printGrid.appendChild(card);
-                    });
-                    
-                    printArea.appendChild(printGrid);
-                }
-
-                // วาดบาร์โค้ด
-                displayData.forEach((item, index) => {
-                    if(!item._printSelected) return;
-                    let barcodeValue = String(item.code || "-"); 
-                    JsBarcode("#bc-" + index, barcodeValue, { 
-                        format: "CODE128", 
-                        width: parseFloat(barWidth),
-                        height: parseInt(barHeight), 
-                        displayValue: true, 
-                        fontSize: parseInt(fontSize), 
-                        fontOptions: "bold",
-                        margin: 15,
-                        background: "#ffffff",
-                        lineColor: "#000000"
-                    });
-                });
-            }
+            renderPrintArea(displayData);
         }
 
-        function togglePrintRow(code, index, isChecked) {
-            let item = barcodeData.find(i => i.code === code);
+        function renderPrintArea(displayData) {
+            const printArea = document.getElementById('printArea');
+            printArea.innerHTML = '';
+            const selectedItems = displayData.filter(item => item._printSelected);
+            if (selectedItems.length === 0) return;
+
+            const columnsStyle = document.getElementById('printColumns').value;
+            const fontSize = parseInt(document.getElementById('fontSize').value, 10);
+            const barHeight = parseInt(document.getElementById('barHeight').value, 10);
+            const barWidth = parseFloat(document.getElementById('barWidth').value);
+
+            if (columnsStyle === 'table') {
+                const printTable = document.createElement('table');
+                printTable.className = 'print-table';
+                const printTbody = document.createElement('tbody');
+                let currentCategory = null;
+
+                selectedItems.forEach((item, idx) => {
+                    const itemCategory = getPrintCategory(item);
+                    if (itemCategory !== currentCategory) {
+                        const trGroup = document.createElement('tr');
+                        trGroup.innerHTML = `<td colspan="4" class="print-group-header">📂 หมวดหมู่: ${escapeHtml(itemCategory)}</td>`;
+                        printTbody.appendChild(trGroup);
+                        currentCategory = itemCategory;
+                    }
+
+                    const printDesc = item.model ? `${item.desc || ''} (${item.model})` : (item.desc || '');
+                    const priceNum = parsePriceValue(item.price);
+                    const priceText = priceNum !== null ? priceNum.toLocaleString() : '';
+
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td class="col-1-barcode"><svg id="bc-${idx}"></svg></td>
+                        <td class="col-2-code">${escapeHtml(item.code || '')}</td>
+                        <td class="col-3-desc">${escapeHtml(printDesc)}</td>
+                        <td class="col-4-price">${escapeHtml(priceText)}</td>
+                    `;
+                    printTbody.appendChild(tr);
+                });
+
+                printTable.appendChild(printTbody);
+                printArea.appendChild(printTable);
+            } else {
+                const printGrid = document.createElement('div');
+                printGrid.className = 'print-grid cols-' + columnsStyle;
+
+                selectedItems.forEach((item, idx) => {
+                    const printDesc = item.model ? `${item.desc || ''} (${item.model})` : (item.desc || '');
+                    const priceNum = parsePriceValue(item.price);
+                    const priceText = priceNum !== null ? `${priceNum.toLocaleString()} ฿` : '';
+
+                    const card = document.createElement('div');
+                    card.className = 'print-card';
+                    card.innerHTML = `
+                        <svg id="bc-${idx}"></svg>
+                        <div class="print-desc">${escapeHtml(printDesc)}</div>
+                        <div class="print-price">${escapeHtml(priceText)}</div>
+                    `;
+                    printGrid.appendChild(card);
+                });
+
+                printArea.appendChild(printGrid);
+            }
+
+            selectedItems.forEach((item, idx) => {
+                const barcodeValue = String(item.code || '-');
+                try {
+                    JsBarcode('#bc-' + idx, barcodeValue, {
+                        format: 'CODE128',
+                        width: barWidth,
+                        height: barHeight,
+                        displayValue: true,
+                        fontSize: fontSize,
+                        fontOptions: 'bold',
+                        margin: 15,
+                        background: '#ffffff',
+                        lineColor: '#000000'
+                    });
+                } catch (e) {
+                    console.warn('JsBarcode error for code:', barcodeValue, e);
+                }
+            });
+        }
+
+        function togglePrintRow(uid, isChecked) {
+            const item = barcodeData.find(i => i._uid === uid);
             if (item) item._printSelected = isChecked;
-            renderTable(); 
+            renderTable();
         }
 
         function toggleAllPrintRows(isChecked) {
-            let currentDisplayCodes = Array.from(document.querySelectorAll('.print-row-cb')).map(cb => cb.getAttribute('data-code'));
+            const visibleUids = new Set(currentDisplayedData.map(i => i._uid));
             barcodeData.forEach(item => {
-                if (currentDisplayCodes.includes(item.code)) {
+                if (visibleUids.has(item._uid)) {
                     item._printSelected = isChecked;
                 }
             });
@@ -485,27 +598,39 @@
         }
 
         function updateSettings() {
-            document.getElementById('widthVal').innerText = parseFloat(document.getElementById('barWidth').value).toFixed(1);
-            document.getElementById('fontVal').innerText = document.getElementById('fontSize').value;
-            document.getElementById('heightVal').innerText = document.getElementById('barHeight').value;
+            document.getElementById('widthVal').textContent = parseFloat(document.getElementById('barWidth').value).toFixed(1);
+            document.getElementById('fontVal').textContent = document.getElementById('fontSize').value;
+            document.getElementById('heightVal').textContent = document.getElementById('barHeight').value;
             renderTable();
         }
-        
-        function deleteData(codeId) {
-            if(!confirm(`ต้องการลบรหัส ${codeId} ออกจากฐานข้อมูลใช่หรือไม่?`)) return;
-            
-            barcodeData = barcodeData.filter(item => item.code !== codeId);
+
+        function deleteData(uid) {
+            const targetItem = barcodeData.find(item => item._uid === uid);
+            if (!targetItem) return;
+            const codeId = targetItem.code;
+
+            if (!confirm(`ต้องการลบรหัส ${codeId} ออกจากฐานข้อมูลใช่หรือไม่?`)) return;
+
+            barcodeData = barcodeData.filter(item => item._uid !== uid);
             renderTable();
 
-            let url = typeof window.WEB_APP_URL !== 'undefined' ? window.WEB_APP_URL : WEB_APP_URL;
+            const url = getWebAppUrl();
             fetch(url, {
-                method: "POST",
-                body: JSON.stringify({ action: "deleteBarcode", code: codeId }),
+                method: 'POST',
+                body: JSON.stringify({ action: 'deleteBarcode', code: codeId }),
                 redirect: 'follow'
-            }).then(() => {
-                forceRefresh();
-            }).catch(err => alert("ลบข้อมูลผิดพลาด กรุณาลองใหม่"));
+            })
+                .then(() => {
+                    showToast(`🗑️ ลบรหัส ${codeId} เรียบร้อย`);
+                    forceRefresh();
+                })
+                .catch(() => alert('ลบข้อมูลผิดพลาด กรุณาลองใหม่'));
         }
+
+        window.onload = function() {
+            initBroadcastListener();
+            loadData(false);
+        };
     </script>
 </body>
 </html>
